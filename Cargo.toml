@@ -1,6 +1,25 @@
 [workspace]
-members = ["connectrpc", "connectrpc-codegen", "connectrpc-build", "connectrpc-health", "connectrpc-reflection", "conformance", "examples/eliza", "examples/middleware", "examples/mtls-identity", "examples/multiservice", "examples/streaming-tour", "examples/wasm-client", "tests/streaming", "benches/rpc", "benches/rpc-tonic"]
+members = [
+    "connectrpc", 
+    "connectrpc-codegen", 
+    "connectrpc-build", 
+    "connectrpc-health", 
+    "connectrpc-reflection", 
+    "conformance", 
+    "examples/eliza", 
+    "examples/middleware", 
+    "examples/mtls-identity", 
+    "examples/multiservice", 
+    "examples/streaming-tour", 
+    "examples/wasm-client",
+    "tests/streaming", 
+    "benches/rpc", 
+    "benches/rpc-tonic",
+    ]
 resolver = "2"
+exclude = [
+    "transports/h3-noq",
+]
 
 [workspace.package]
 edition = "2024"
@@ -110,3 +129,10 @@ refining_impl_trait = { level = "allow", priority = -1 }
 [workspace.lints.clippy]
 dbg_macro = "warn"
 uninlined_format_args = "warn"
+
+[patch.crates-io]
+h3 = { path = "transports/h3-noq/vendor/h3" }
+
+rustls = { path = "transports/h3-noq/vendor/rustls-fixed/rustls" }
+
+n0-qlog = { path = "transports/h3-noq/vendor/n0-qlog" }
