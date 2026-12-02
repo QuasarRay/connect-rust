@@ -14,6 +14,10 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    shell: pwsh
+
 env:
   CI: "true"
   CARGO_TERM_COLOR: always
@@ -29,8 +33,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task ValidateScripts
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task ValidateWorkflows
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task ValidateScripts
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task ValidateWorkflows
 
   check:
     name: Check
@@ -47,7 +51,7 @@ jobs:
       - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Check
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Check
 
   msrv-check:
     name: MSRV
@@ -59,7 +63,7 @@ jobs:
           persist-credentials: false
       - name: Determine MSRV from workspace manifest
         id: msrv
-        run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task MsrvVersion
+        run: ./.github/scripts/Invoke-CiTask.ps1 -Task MsrvVersion
       - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
@@ -67,7 +71,7 @@ jobs:
       - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task MsrvCheck
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task MsrvCheck
 
   test:
     name: Test
@@ -84,7 +88,7 @@ jobs:
       - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Test
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Test
 
   clippy:
     name: Clippy
@@ -102,7 +106,7 @@ jobs:
       - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Clippy
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Clippy
 
   fmt:
     name: Format
@@ -116,7 +120,7 @@ jobs:
         with:
           toolchain: nightly-2026-02-27
           components: rustfmt
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Format
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Format
 
   check-changelog:
     name: Check changelog
@@ -126,8 +130,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task InstallChangie
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Changelog
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task InstallChangie
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Changelog
 
   check-generated-code:
     name: Check generated code
@@ -150,15 +154,15 @@ jobs:
           version: 1.69.0
       - name: Determine locked Buffa version
         id: buffa-version
-        run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task BuffaVersion
+        run: ./.github/scripts/Invoke-CiTask.ps1 -Task BuffaVersion
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: anthropics/buffa
           ref: v${{ steps.buffa-version.outputs.version }}
           path: buffa
           persist-credentials: false
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task LinkBuffa
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Generated
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task LinkBuffa
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Generated
 
   doc:
     name: Documentation
@@ -175,7 +179,7 @@ jobs:
       - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Docs
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Docs
 
   examples:
     name: Examples
@@ -189,7 +193,7 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Examples
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Examples
 
   conformance:
     name: Conformance (${{ matrix.mode }})
@@ -209,8 +213,8 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task DownloadConformance
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Conformance
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task DownloadConformance
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Conformance
 
   wasm:
     name: Wasm
@@ -228,8 +232,8 @@ jobs:
       - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task InstallWasmPack
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Wasm
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task InstallWasmPack
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Wasm
 
   minimal:
     name: Minimal features
@@ -243,4 +247,4 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Minimal
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Minimal
