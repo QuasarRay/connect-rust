@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)]
     [ValidateSet(
-        'ValidateWorkflows', 'Check', 'MsrvVersion', 'MsrvCheck', 'Test',
+        'ValidateWorkflows', 'ValidateScripts', 'Check', 'MsrvVersion', 'MsrvCheck', 'Test',
         'Clippy', 'Format', 'Docs', 'Minimal', 'Latest', 'ReleaseVerify',
         'InstallChangie', 'Changelog', 'BuffaVersion', 'LinkBuffa',
         'Generated', 'Examples', 'DownloadConformance', 'Conformance',
@@ -23,6 +23,7 @@ Set-Location -LiteralPath $root
 . (Join-Path $PSScriptRoot 'ci/SelfTest.ps1')
 switch ($Task) {
     ValidateWorkflows { Invoke-CiSelfTest }
+    ValidateScripts { Invoke-CiScriptLint }
     { $_ -in @('Check', 'MsrvVersion', 'MsrvCheck', 'Test', 'Clippy', 'Format', 'Docs', 'Minimal', 'Latest', 'ReleaseVerify') } {
         Invoke-QualityTask -Task $Task
     }
