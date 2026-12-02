@@ -36,6 +36,11 @@ http-body = "1"
 http-body-util = "0.1"
 bytes = { version = "1.6", features = ["serde"] }
 
+# HTTP/3-only QUIC transport (reuses the existing vendored h3-noq backend)
+h3 = "0.0.8"
+h3-util = { version = "0.0.6", default-features = false }
+h3-noq = { path = "transports/h3-noq" }
+
 # Tower service abstraction
 tower = { version = "0.5", features = ["util", "buffer"] }
 tower-http = { version = "0.6", features = ["catch-panic"] }
