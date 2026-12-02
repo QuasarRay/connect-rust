@@ -25,3 +25,24 @@ function Invoke-CiSelfTest {
     if ($taskInvocations -lt 15) { throw "CI has too few PowerShell task invocations: $taskInvocations" }
     Write-Host "Workflow contract validated: $($files.Count) workflows, $taskInvocations PowerShell task invocations."
 }
+
+function Invoke-CiScriptLint {
+    $files = @(Get-ChildItem -LiteralPath '.github/scripts' -Filter '*.ps1' -File -Recurse)
+    if ($files.Count -lt 6) { throw 'Expected all modular PowerShell CI scripts.' }
+    foreach ($file in $files) {
+        $tokens = $null
+        $errors = $null
+        $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            $file.FullName, [ref] $tokens, [ref] $errors
+        )
+        if ($errors.Count -gt 0) {
+            $details = ($errors | ForEach-Object { $_.ToString() }) -join '; '
+            throw "PowerShell parse error in $($file.Name): $details"
+        }
+        $contents = [System.IO.File]::ReadAllText($file.FullName)
+        if ($contents -match '(?im)\b(?:Invoke-Expression|iex)\s') {
+            throw "Unsafe dynamic PowerShell execution in $($file.Name)"
+        }
+    }
+    Write-Host "Parsed and linted $($files.Count) PowerShell CI scripts."
+}
