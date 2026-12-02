@@ -2,314 +2,218 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, release-0.9]
   pull_request:
-    branches: [main]
-  # Run required checks on merge queue groups so queued PRs can land.
+    branches: [main, release-0.9]
   merge_group:
 
-# CI only reads the repo; nothing here publishes or writes. Keeps the job
-# token inert even if a fetched tool were compromised.
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
+  CI: "true"
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -Dwarnings
-  # Pinned protoc version for proto edition="2023" compatibility.
-  # Installed via arduino/setup-protoc, which caches across runs.
   PROTOC_VERSION: "33.5"
 
 jobs:
+  workflow-contract:
+    name: Validate workflow architecture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task ValidateWorkflows
+
   check:
     name: Check
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0 (sha-pinned)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: cargo check --locked --workspace --all-features --all-targets
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Check
 
   msrv-check:
     name: MSRV
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      # The MSRV is declared once, in the workspace Cargo.toml; this job
-      # derives its toolchain from it so the declaration and the check can
-      # never drift apart.
-      - name: Read MSRV from Cargo.toml
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Determine MSRV from workspace manifest
         id: msrv
-        run: |
-          version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
-          test -n "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "MSRV: $version"
-      - uses: dtolnay/rust-toolchain@master
+        run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task MsrvVersion
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0 (sha-pinned)
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: cargo check --locked --workspace --all-features --all-targets
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task MsrvCheck
 
   test:
     name: Test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0 (sha-pinned)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: cargo test --locked --workspace --all-features
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Test
 
   clippy:
     name: Clippy
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      # Pinned (not @stable) so new-stable clippy lints don't break CI
-      # unannounced and local runs agree with CI. Bump deliberately.
-      - uses: dtolnay/rust-toolchain@1.95
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
         with:
+          toolchain: "1.95"
           components: clippy
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0 (sha-pinned)
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: cargo clippy --locked --workspace --all-features --all-targets -- -D warnings
-      # `serve_connection` and `ConnectionConfig` are public without TLS;
-      # lint that feature shape too, not just the union.
-      - run: cargo clippy --locked -p connectrpc --no-default-features --features server --all-targets -- -D warnings
-      # ...and the axum adapter without `server-tls`.
-      - run: cargo clippy --locked -p connectrpc --no-default-features --features axum,server --all-targets -- -D warnings
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Clippy
 
   fmt:
     name: Format
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      # Dated nightly (not @nightly): rustfmt output drifts across releases
-      # even with default settings, so a moving nightly can start rejecting
-      # checked-in code overnight. Nightly is required at all because
-      # format_generated_files=false in rustfmt.toml is a nightly-only
-      # option. Keep in sync with the version named in CONTRIBUTING.md.
-      # The action's @ref must be a tag of the action repo itself and only
-      # channel/version tags exist, so the dated nightly goes in the
-      # `toolchain` input and the action is sha-pinned instead.
-      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master 2026-03-27 (sha-pinned)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
         with:
           toolchain: nightly-2026-02-27
           components: rustfmt
-      - run: cargo +nightly-2026-02-27 fmt --all -- --check
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Format
 
-  # CHANGELOG.md is generated from .changes/ via changie. Fail if it has been
-  # edited directly or is stale relative to the per-version source files.
   check-changelog:
     name: Check changelog
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: Install changie
-        env:
-          CHANGIE_VERSION: 1.24.2
-          # linux_amd64 entry from the release's checksums.txt; a tampered
-          # or substituted asset fails closed before extraction.
-          CHANGIE_SHA256: 31535a9d8dc548d6d8f315762bfd5b1fba34e707b7600748c8bb8a609649007d
-        run: |
-          curl -fsSL -o changie.tar.gz "https://github.com/miniscruff/changie/releases/download/v${CHANGIE_VERSION}/changie_${CHANGIE_VERSION}_linux_amd64.tar.gz"
-          echo "${CHANGIE_SHA256}  changie.tar.gz" | sha256sum -c -
-          sudo tar -xzf changie.tar.gz -C /usr/local/bin changie
-          rm changie.tar.gz
-          changie --version
-      - name: Verify CHANGELOG.md is in sync
-        run: |
-          changie merge
-          git diff --exit-code -- CHANGELOG.md || {
-            echo '::error file=CHANGELOG.md::CHANGELOG.md is out of sync. Do not edit it directly — add a fragment via `task changelog-new` (see CONTRIBUTING.md), or run `task changelog-merge` if you edited a .changes/ file.'
-            exit 1
-          }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task InstallChangie
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Changelog
 
   check-generated-code:
     name: Check generated code
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # The buffa plugins are built from the release tag matching the version in
-    # the committed Cargo.lock, so this job only changes behaviour when a PR
-    # bumps the lockfile — and such a PR must carry the regenerated code
-    # (`task generate:all`) with it.
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0 (sha-pinned)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: bufbuild/buf-action@fd21066df7214747548607aaa45548ba2b9bc1ff # v1 (sha-pinned)
+      - uses: bufbuild/buf-action@fd21066df7214747548607aaa45548ba2b9bc1ff # v1
         with:
           setup_only: true
-          # Pinned so the job's behaviour does not drift with new buf
-          # releases; keep in sync with the version used for local
-          # regeneration when bumping.
           version: 1.69.0
-      - uses: go-task/setup-task@01a4adf9db2d14c1de7a560f09170b6e0df736aa # v2 (sha-pinned)
-      - name: Resolve locked buffa version
+      - name: Determine locked Buffa version
         id: buffa-version
-        shell: bash
-        run: |
-          version="$(awk '
-            $0 == "[[package]]" { in_buffa = 0 }
-            $0 == "name = \"buffa\"" { in_buffa = 1 }
-            in_buffa && $1 == "version" {
-              gsub(/"/, "", $3)
-              print $3
-              exit
-            }
-          ' Cargo.lock)"
-
-          if [ -z "$version" ]; then
-            echo "::error::Could not find the buffa package version in Cargo.lock"
-            exit 1
-          fi
-
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+        run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task BuffaVersion
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: anthropics/buffa
           ref: v${{ steps.buffa-version.outputs.version }}
           path: buffa
-      - name: Link buffa sibling checkout
-        shell: bash
-        run: ln -sfn "$PWD/buffa" ../buffa
-      - run: task generate:all
-      - name: Verify checked-in generated code is current
-        run: |
-          if ! git diff --exit-code -- \
-            conformance/src/generated \
-            examples/eliza/src/generated \
-            examples/multiservice/src/generated \
-            benches/rpc/src/generated \
-            connectrpc-health/src/generated \
-            connectrpc-reflection/src/generated \
-            connectrpc-types/src/generated; then
-            echo "::error::Checked-in generated code is stale. Run 'task generate:all' and commit the diff."
-            exit 1
-          fi
+          persist-credentials: false
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task LinkBuffa
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Generated
 
   doc:
     name: Documentation
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      RUSTDOCFLAGS: -Dwarnings
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0 (sha-pinned)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: cargo doc --locked --workspace --all-features --no-deps
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Docs
 
-  # Integration test: start server, run client, verify RPCs work end-to-end
   examples:
     name: Examples
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      # No protoc needed: multiservice uses checked-in generated code
-      - run: ./examples/multiservice/test.sh
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Examples
 
-  # Conformance tests: validate protocol compliance.
-  # Matrix runs server and client suites in parallel — the server suite
-  # (~20s) finishes in the shadow of the client suite (~90s), so the
-  # duplicated build is net-faster than running both serially.
   conformance:
     name: Conformance (${{ matrix.mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - mode: server
-            config: conformance/config/connect-only.yaml
-            bin: conformance-server
-          - mode: client
-            config: conformance/config/client-connect-only.yaml
-            bin: conformance-client
+        mode: [server, client]
+    env:
+      CI_CONFORMANCE_MODE: ${{ matrix.mode }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - name: Download conformance runner
-        run: ./conformance/scripts/download-conformance.sh
-      - name: Build conformance binary
-        run: cargo build --locked --release -p connectrpc-conformance --bin ${{ matrix.bin }}
-      - name: Run conformance suite
-        run: |
-          ./conformance/bin/connectconformance --mode ${{ matrix.mode }} \
-            --conf ${{ matrix.config }} \
-            -- ./target/release/${{ matrix.bin }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task DownloadConformance
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Conformance
 
-  # Verify wasm32 compilation and run browser integration tests
   wasm:
     name: Wasm
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0 (sha-pinned)
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
-      - run: cargo check --locked -p connectrpc --no-default-features --target wasm32-unknown-unknown
-      - run: cargo check --locked -p connectrpc --no-default-features --features gzip --target wasm32-unknown-unknown
-      - run: ./examples/wasm-client/test.sh
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task InstallWasmPack
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Wasm
 
-  # Test with minimal feature set
   minimal:
     name: Minimal features
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1 (sha-pinned)
-      - run: cargo check --locked -p connectrpc --no-default-features
-      - run: cargo test --locked -p connectrpc --no-default-features
-      - run: cargo check --locked -p connectrpc --no-default-features --features server
-      - run: cargo check --locked -p connectrpc --no-default-features --features axum,server
-      # `json` and `views` are separate features in the generated code; build
-      # each combination so a regeneration cannot leave one of them broken.
-      # `cargo test` turns `buffa/json` back on through the `connectrpc`
-      # dev-dependency, so the plain check is a different build.
-      - run: cargo check --locked -p connectrpc-types --no-default-features
-      - run: cargo test --locked -p connectrpc-types --no-default-features
-      - run: cargo check --locked -p connectrpc-types --no-default-features --features json
-      - run: cargo check --locked -p connectrpc-types --no-default-features --features views
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Minimal
