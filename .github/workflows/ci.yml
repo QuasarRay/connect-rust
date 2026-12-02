@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feat/multipath-h3-only-release-0.9']
   pull_request:
     branches: [main]
   # Run required checks on merge queue groups so queued PRs can land.
