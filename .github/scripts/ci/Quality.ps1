@@ -6,7 +6,7 @@ function Invoke-QualityTask {
             Invoke-CiCommand cargo @('check', '--locked', '--workspace', '--all-features', '--all-targets')
         }
         MsrvVersion {
-            $m = Select-String -Path Cargo.toml -Pattern '^rust-version\s*=\s*"([^"]+)"' | Select-Object -First 1
+            $m = Select-String -Path Cargo.toml -Pattern '^rust-version[ \t]*=[ \t]*"([0-9]+\.[0-9]+(?:\.[0-9]+)?)"' | Select-Object -First 1
             if ($null -eq $m) { throw 'Workspace rust-version is missing.' }
             Write-CiFileCommand -Kind Output -Name version -Value $m.Matches[0].Groups[1].Value
         }
