@@ -21,7 +21,10 @@ function Invoke-DeliveryTask {
                 & cargo @publishArgs 2>&1 | Tee-Object -FilePath $log
                 $status = $LASTEXITCODE
                 if ($status -ne 0) {
-                    $already = Select-String -Path $log -Pattern 'already (exists|uploaded)' -Quiet
+                    $namePattern = [regex]::Escape($crate)
+                    $already = Select-String -Path $log -Pattern (
+                        "(?:$namePattern.*already (?:exists|uploaded)|already (?:exists|uploaded).*$namePattern)"
+                    ) -Quiet
                     if (-not $dryRun -and $already) {
                         Write-Host "::notice::$crate already published at this version; continuing."
                         continue
