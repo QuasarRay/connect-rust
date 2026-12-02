@@ -6,9 +6,9 @@ function Invoke-CiSelfTest {
     foreach ($file in $files) {
         $text = [System.IO.File]::ReadAllText($file.FullName)
         if ($text -match '(?m)^\s*shell:\s*(?:bash|sh)\s*$') { throw "Bash shell remains in $($file.Name)." }
-        if ($text -match '(?m)^\s*run:\s*[|>]') { throw "Inline run block remains in $($file.Name)." }
+        if ($text -match '(?m)^\s*(?:-\s*)?run:\s*[|>]') { throw "Inline run block remains in $($file.Name)." }
         if ($text -match '(?m)^\s*pull_request_target\s*:') { throw "Unsafe privileged pull_request_target in $($file.Name)." }
-        $runs = [regex]::Matches($text, '(?m)^\s*run:\s*(\S.*)$')
+        $runs = [regex]::Matches($text, '(?m)^\s*(?:-\s*)?run:\s*(\S.*)$')
         foreach ($run in $runs) {
             if ($run.Groups[1].Value -notmatch '^pwsh -NoLogo -NoProfile -File \.github/scripts/Invoke-CiTask\.ps1 -Task [A-Za-z]+$') {
                 throw "Non-delegating execution logic in $($file.Name): $($run.Groups[1].Value)"
