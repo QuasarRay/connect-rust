@@ -12,7 +12,7 @@ function Invoke-DeliveryTask {
                     # Workspace-dependent crates may not resolve until tier-1
                     # versions exist on crates.io; keep that limitation visible.
                     if ($crate -in @('connectrpc-build', 'connectrpc-health', 'connectrpc-reflection')) {
-                        Write-Warning "Skipping dry-run of $crate: unpublished workspace dependencies may be unavailable on crates.io."
+                        Write-Warning "Skipping dry-run of ${crate}: unpublished workspace dependencies may be unavailable on crates.io."
                         continue
                     }
                     $publishArgs += '--dry-run'
