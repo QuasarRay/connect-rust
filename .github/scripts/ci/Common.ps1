@@ -52,8 +52,20 @@ function Get-LockedPackageVersion {
 }
 
 function Assert-ReleaseTag {
-    if ($env:GITHUB_REF -notmatch '^refs/tags/v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$') {
-        throw "Publishing or releasing requires a semantic-version tag (refs/tags/vX.Y.Z), not: $env:GITHUB_REF"
+    $tag = [regex]::Match(
+        $env:GITHUB_REF,
+        '^refs/tags/v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$'
+    )
+    if (-not $tag.Success) {
+        throw "Publishing or releasing requires refs/tags/vMAJOR.MINOR.PATCH, not: $env:GITHUB_REF"
+    }
+    $version = $tag.Groups['version'].Value
+    foreach ($crate in @('connectrpc', 'connectrpc-codegen', 'connectrpc-types', 'connectrpc-build', 'connectrpc-health', 'connectrpc-reflection')) {
+        $manifest = [System.IO.File]::ReadAllText((Join-Path $crate 'Cargo.toml'))
+        $declared = [regex]::Match($manifest, '(?m)^version\s*=\s*"([^"]+)"\s*$')
+        if (-not $declared.Success -or $declared.Groups[1].Value -ne $version) {
+            throw "Release tag version $version does not match $crate/Cargo.toml."
+        }
     }
 }
 
