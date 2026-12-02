@@ -3,7 +3,7 @@
 //! This bridges the existing ConnectRpcService Tower interface directly into
 //! the h3 server, reusing h3-util's HTTP body and trailer conversion.
 
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use bytes::Bytes;
 use futures::StreamExt;
@@ -64,19 +64,50 @@ impl H3Acceptor for MultipathNoqAcceptor {
                 while let Some(event) = events.next().await {
                     if let Ok(h3_noq::noq::PathEvent::Established { id, .. }) = event {
                         if id != h3_noq::noq::PathId::ZERO {
-                            return true;
+                            return Some(id);
                         }
                     }
                 }
-                false
+                None
             })
             .await
-            .unwrap_or(false);
+            .ok()
+            .flatten();
 
-            if !validated {
+            let Some(secondary) = validated else {
                 conn.close(0u32.into(), b"secondary QUIC path validation required");
                 continue;
-            }
+            };
+
+            // A validated connection must not silently degrade to one path.
+            let monitor_conn = conn.clone();
+            tokio::spawn(async move {
+                let mut primary_alive = true;
+                let mut secondaries = HashSet::from([secondary]);
+                while let Some(event) = events.next().await {
+                    match event {
+                        Ok(h3_noq::noq::PathEvent::Established { id, .. }) if id != h3_noq::noq::PathId::ZERO => {
+                            secondaries.insert(id);
+                        }
+                        Ok(h3_noq::noq::PathEvent::Abandoned { id, .. }) => {
+                            if id == h3_noq::noq::PathId::ZERO {
+                                primary_alive = false;
+                            } else {
+                                secondaries.remove(&id);
+                            }
+                            if usize::from(primary_alive) + secondaries.len() < 2 {
+                                monitor_conn.close(0u32.into(), b"multipath path count below two");
+                                return;
+                            }
+                        }
+                        Err(_) => {
+                            monitor_conn.close(0u32.into(), b"multipath path events lost");
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+            });
             return Ok(Some(h3_noq::Connection::new(conn)));
         }
         Ok(None)
