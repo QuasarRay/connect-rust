@@ -360,6 +360,7 @@ where
 /// Implements a [`quic::RecvStream`] backed by a [`noq::RecvStream`].
 pub struct RecvStream {
     stream: Option<noq::RecvStream>,
+    stream_id: StreamId,
     read_chunk_fut: ReadChunkFuture,
     /// A STOP_SENDING asked for while a read held the stream, sent when the
     /// read gives it back
@@ -426,7 +427,12 @@ impl From<noq::RecvStream> for RecvStream {
 
 impl RecvStream {
     fn new(stream: noq::RecvStream) -> Self {
+        // Reads temporarily move the stream into an in-flight future.
+        // Cache its ID so recv_id() remains valid throughout the read.
+        let num: u64 = stream.id().into();
+        let stream_id = num.try_into().expect("invalid stream id");
         Self {
+            stream_id,
             is_0rtt: stream.is_0rtt(),
             stream: Some(stream),
             // Should only allocate once the first time it's used
@@ -475,9 +481,7 @@ impl quic::RecvStream for RecvStream {
 
     #[cfg_attr(feature = "tracing", instrument(skip_all, level = "trace"))]
     fn recv_id(&self) -> StreamId {
-        let num: u64 = self.stream.as_ref().unwrap().id().into();
-
-        num.try_into().expect("invalid stream id")
+        self.stream_id
     }
 
     fn is_0rtt(&self) -> bool {
