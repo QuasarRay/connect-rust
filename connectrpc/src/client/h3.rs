@@ -184,3 +184,41 @@ impl ClientTransport for H3Client {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ErrorCode;
+
+    #[tokio::test]
+    async fn rejects_empty_secondary_path_configuration() {
+        let endpoint = h3_noq::noq::Endpoint::client("127.0.0.1:0".parse().expect("bind address"))
+            .expect("client endpoint");
+        let remote: SocketAddr = "127.0.0.1:4433".parse().expect("remote address");
+        let result = MultipathNoqConnector::new(
+            endpoint,
+            remote,
+            "localhost",
+            Vec::<h3_noq::noq::FourTuple>::new(),
+        );
+        let error = result.err().expect("empty secondary paths must be rejected");
+        assert_eq!(error.code, ErrorCode::InvalidArgument);
+    }
+
+    #[tokio::test]
+    async fn rejects_plaintext_http_origin() {
+        let endpoint = h3_noq::noq::Endpoint::client("127.0.0.1:0".parse().expect("bind address"))
+            .expect("client endpoint");
+        let remote: SocketAddr = "127.0.0.1:4433".parse().expect("remote address");
+        let connector = MultipathNoqConnector::new(
+            endpoint,
+            remote,
+            "localhost",
+            vec![h3_noq::noq::FourTuple::from(remote)],
+        )
+        .expect("connector configuration");
+        let uri: Uri = "http://localhost:4433".parse().expect("HTTP URI");
+        let error = H3Client::new(connector, uri)
+            .expect_err("plaintext HTTP must be rejected");
+        assert_eq!(error.code, ErrorCode::InvalidArgument);
+    }
+}
