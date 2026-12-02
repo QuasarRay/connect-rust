@@ -18,6 +18,7 @@ defaults:
 env:
   CI: "true"
   CARGO_TERM_COLOR: always
+  RUSTFLAGS: -Dwarnings
   PROTOC_VERSION: "33.5"
 
 jobs:
