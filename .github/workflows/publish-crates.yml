@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: crates-io-${{ github.ref }}
+  group: crates-io-publish
   cancel-in-progress: false
 
 defaults:
