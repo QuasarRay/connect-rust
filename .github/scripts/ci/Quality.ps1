@@ -48,6 +48,7 @@ function Invoke-QualityTask {
             Invoke-CiCommand cargo @('check', '-p', 'connectrpc-types', '--no-default-features', '--features', 'views')
         }
         ReleaseVerify {
+            if ($env:GITHUB_REF -like 'refs/tags/*') { Assert-ReleaseTag }
             Invoke-CiCommand cargo @('check', '--locked', '--workspace', '--all-features', '--all-targets')
             Invoke-CiCommand cargo @('test', '--locked', '--workspace', '--all-features')
             Invoke-CiCommand cargo @('clippy', '--locked', '--workspace', '--all-features', '--all-targets', '--', '-D', 'warnings')
