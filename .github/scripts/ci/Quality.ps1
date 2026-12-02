@@ -1,0 +1,57 @@
+# Core compilation, tests, lints, formatting and reproducibility checks.
+function Invoke-QualityTask {
+    param([Parameter(Mandatory)][string] $Task)
+    switch ($Task) {
+        Check {
+            Invoke-CiCommand cargo @('check', '--locked', '--workspace', '--all-features', '--all-targets')
+        }
+        MsrvVersion {
+            $m = Select-String -Path Cargo.toml -Pattern '^rust-version\s*=\s*"([^"]+)"' | Select-Object -First 1
+            if ($null -eq $m) { throw 'Workspace rust-version is missing.' }
+            Write-CiFileCommand -Kind Output -Name version -Value $m.Matches[0].Groups[1].Value
+        }
+        MsrvCheck {
+            Invoke-CiCommand cargo @('check', '--locked', '--workspace', '--all-features', '--all-targets')
+        }
+        Test {
+            Invoke-CiCommand cargo @('test', '--locked', '--workspace', '--all-features')
+        }
+        Clippy {
+            Invoke-CiCommand cargo @('clippy', '--locked', '--workspace', '--all-features', '--all-targets', '--', '-D', 'warnings')
+            Invoke-CiCommand cargo @('clippy', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'server', '--all-targets', '--', '-D', 'warnings')
+            Invoke-CiCommand cargo @('clippy', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'axum,server', '--all-targets', '--', '-D', 'warnings')
+        }
+        Format {
+            Invoke-CiCommand cargo @('+nightly-2026-02-27', 'fmt', '--all', '--', '--check')
+        }
+        Docs {
+            $env:RUSTDOCFLAGS = '-Dwarnings'
+            Invoke-CiCommand cargo @('doc', '--locked', '--workspace', '--all-features', '--no-deps')
+        }
+        Minimal {
+            $commands = @(
+                @('check', '--locked', '-p', 'connectrpc', '--no-default-features'),
+                @('test', '--locked', '-p', 'connectrpc', '--no-default-features'),
+                @('check', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'server'),
+                @('check', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'axum,server'),
+                @('check', '--locked', '-p', 'connectrpc-types', '--no-default-features'),
+                @('test', '--locked', '-p', 'connectrpc-types', '--no-default-features'),
+                @('check', '--locked', '-p', 'connectrpc-types', '--no-default-features', '--features', 'json'),
+                @('check', '--locked', '-p', 'connectrpc-types', '--no-default-features', '--features', 'views')
+            )
+            foreach ($args in $commands) { Invoke-CiCommand cargo $args }
+        }
+        Latest {
+            Invoke-CiCommand cargo @('update', '--verbose')
+            Invoke-CiCommand cargo @('test', '--workspace', '--all-features')
+            Invoke-CiCommand cargo @('test', '-p', 'connectrpc', '--no-default-features')
+            Invoke-CiCommand cargo @('check', '-p', 'connectrpc-types', '--no-default-features', '--features', 'views')
+        }
+        ReleaseVerify {
+            Invoke-CiCommand cargo @('check', '--locked', '--workspace', '--all-features', '--all-targets')
+            Invoke-CiCommand cargo @('test', '--locked', '--workspace', '--all-features')
+            Invoke-CiCommand cargo @('clippy', '--locked', '--workspace', '--all-features', '--all-targets', '--', '-D', 'warnings')
+        }
+        default { throw "Unrecognized quality task: $Task" }
+    }
+}
