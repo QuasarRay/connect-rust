@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [main, release-0.9]
   merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read
