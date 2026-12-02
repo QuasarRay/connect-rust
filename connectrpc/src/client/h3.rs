@@ -4,6 +4,7 @@
 //! only after noq negotiates multipath and validates a secondary network path.
 
 use std::{
+    collections::HashSet,
     io,
     net::SocketAddr,
     sync::Arc,
@@ -11,6 +12,7 @@ use std::{
 };
 
 use bytes::Bytes;
+use futures::StreamExt;
 use h3_util::client::{H3Channel, H3Connector};
 use http::{Request, Response, Uri};
 use tower::ServiceExt;
@@ -78,18 +80,53 @@ impl H3Connector for MultipathNoqConnector {
             return Err(io::Error::other("peer did not negotiate multipath QUIC").into());
         }
 
-        let mut secondary_established = false;
+        // Subscribe before opening paths so abandonment cannot be missed
+        // between path validation and enabling the HTTP/3 request sender.
+        let mut events = conn.path_events();
+        let mut secondaries = HashSet::new();
         for path in self.secondary_paths.iter() {
             let opened = tokio::time::timeout(
                 self.path_timeout,
                 conn.open_path_ensure(path.clone(), h3_noq::noq::PathStatus::Available),
             )
             .await??;
-            secondary_established |= opened.id() != h3_noq::noq::PathId::ZERO;
+            if opened.id() != h3_noq::noq::PathId::ZERO {
+                secondaries.insert(opened.id());
+            }
         }
-        if !secondary_established {
+        if secondaries.is_empty() {
             return Err(io::Error::other("no distinct secondary QUIC path was validated").into());
         }
+
+        // Reconnecting is delegated to h3-util. Closing the QUIC connection
+        // here prevents its driver from silently using a sole remaining path.
+        let monitor_conn = conn.clone();
+        tokio::spawn(async move {
+            let mut primary_alive = true;
+            while let Some(event) = events.next().await {
+                match event {
+                    Ok(h3_noq::noq::PathEvent::Established { id, .. }) if id != h3_noq::noq::PathId::ZERO => {
+                        secondaries.insert(id);
+                    }
+                    Ok(h3_noq::noq::PathEvent::Abandoned { id, .. }) => {
+                        if id == h3_noq::noq::PathId::ZERO {
+                            primary_alive = false;
+                        } else {
+                            secondaries.remove(&id);
+                        }
+                        if usize::from(primary_alive) + secondaries.len() < 2 {
+                            monitor_conn.close(0u32.into(), b"multipath path count below two");
+                            return;
+                        }
+                    }
+                    Err(_) => {
+                        monitor_conn.close(0u32.into(), b"multipath path events lost");
+                        return;
+                    }
+                    _ => {}
+                }
+            }
+        });
 
         Ok(h3_noq::Connection::new(conn))
     }
