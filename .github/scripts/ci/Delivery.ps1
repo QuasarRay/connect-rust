@@ -7,7 +7,7 @@ function Invoke-DeliveryTask {
             if (-not $dryRun) { Assert-ReleaseTag }
             $crates = @('connectrpc', 'connectrpc-codegen', 'connectrpc-types', 'connectrpc-build', 'connectrpc-health', 'connectrpc-reflection')
             foreach ($crate in $crates) {
-                $args = @('publish', '--locked', '-p', $crate)
+                $publishArgs = @('publish', '--locked', '-p', $crate)
                 if ($dryRun) {
                     # Workspace-dependent crates may not resolve until tier-1
                     # versions exist on crates.io; keep that limitation visible.
@@ -15,10 +15,10 @@ function Invoke-DeliveryTask {
                         Write-Warning "Skipping dry-run of $crate: unpublished workspace dependencies may be unavailable on crates.io."
                         continue
                     }
-                    $args += '--dry-run'
+                    $publishArgs += '--dry-run'
                 }
                 $log = Join-Path $env:RUNNER_TEMP "publish-$crate.log"
-                & cargo @args 2>&1 | Tee-Object -FilePath $log
+                & cargo @publishArgs 2>&1 | Tee-Object -FilePath $log
                 $status = $LASTEXITCODE
                 if ($status -ne 0) {
                     $already = Select-String -Path $log -Pattern 'already (exists|uploaded)' -Quiet
@@ -36,6 +36,8 @@ function Invoke-DeliveryTask {
                 if ($env:RUNNER_OS -ne 'Linux') { throw 'musl toolchain requires Linux runner.' }
                 Invoke-CiCommand sudo @('apt-get', 'update')
                 Invoke-CiCommand sudo @('apt-get', 'install', '-y', 'musl-tools')
+                $env:CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER = 'musl-gcc'
+                $env:CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER = 'musl-gcc'
             }
             Invoke-CiCommand cargo @('build', '--locked', '--release', '--target', $env:TARGET, '--bin', 'protoc-gen-connect-rust')
         }
