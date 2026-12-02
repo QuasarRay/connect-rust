@@ -3,7 +3,7 @@
 //! This bridges the existing ConnectRpcService Tower interface directly into
 //! the h3 server, reusing h3-util's HTTP body and trailer conversion.
 
-use std::{io, time::Duration};
+use std::time::Duration;
 
 use bytes::Bytes;
 use futures::StreamExt;
@@ -136,7 +136,7 @@ async fn serve_connection<A: H3Acceptor, D: Dispatcher>(
 }
 
 async fn serve_request<A: H3Acceptor, D: Dispatcher>(
-    resolver: h3::server::RequestResolver<A::BS, Bytes>,
+    resolver: h3::server::RequestResolver<A::CONN, Bytes>,
     service: ConnectRpcService<D>,
 ) -> Result<(), h3_util::Error> {
     let (request, stream) = resolver.resolve_request().await?;
