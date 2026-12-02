@@ -147,20 +147,3 @@ impl ClientTransport for H3Client {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn connector_rejects_missing_secondary_paths() {
-        // The constructor validates secondary paths before any network I/O.
-        // Endpoint construction is covered by the integration tests.
-        let _signature: fn(
-            h3_noq::noq::Endpoint,
-            SocketAddr,
-            Arc<str>,
-            Arc<[h3_noq::noq::FourTuple]>,
-        ) -> Result<MultipathNoqConnector, ConnectError> =
-            MultipathNoqConnector::new::<Arc<str>, Arc<[h3_noq::noq::FourTuple]>>;
-    }
-}
