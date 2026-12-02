@@ -100,6 +100,9 @@ function Invoke-IntegrationTask {
             $name = "connectconformance-$version-Linux-x86_64.tar.gz"
             $url = "https://github.com/connectrpc/conformance/releases/download/$version/$name"
             Invoke-WebRequest -Uri $url -OutFile $archive -TimeoutSec 180
+            $expected = '7d4d1f36980debf900b12514c8d51107245e9195b3c581e61fa165fd95c94284'
+            $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { throw "Conformance archive checksum mismatch: $actual" }
             Invoke-CiCommand tar @('-xzf', $archive, '-C', $binDir)
             $binary = Join-Path $binDir 'connectconformance'
             if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
