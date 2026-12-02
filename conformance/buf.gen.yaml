@@ -14,8 +14,12 @@
 version: v2
 managed:
     enabled: true
+# Pin code generation to the schema used by the checked-in conformance types.
+# Floating BSR inputs drift when upstream adds new fields.
 inputs:
-    - module: buf.build/connectrpc/conformance
+    - git_repo: https://github.com/connectrpc/conformance.git
+      tag: v1.0.5
+      subdir: proto
 plugins:
     - local: ../../buffa/target/release/protoc-gen-buffa
       out: src/generated/buffa
