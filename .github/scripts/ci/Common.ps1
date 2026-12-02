@@ -79,7 +79,7 @@ function Test-CiHttpReady {
         if ($ContentType) { $params.ContentType = $ContentType }
         if ($Body) { $params.Body = $Body }
         $response = Invoke-WebRequest @params
-        return $response.StatusCode -ge 200 -and $response.StatusCode -lt 500
+        return $response.StatusCode -ge 200 -and $response.StatusCode -lt 300
     } catch {
         return $false
     }
