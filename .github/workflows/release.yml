@@ -1,145 +1,123 @@
 name: Release protoc-gen-connect-rust
 
-# Triggered by pushing a tag like v0.1.0.
-# Builds binaries for Linux (x86_64, aarch64) and macOS (x86_64, aarch64),
-# creates a GitHub release with the binaries, SHA-256 checksums, and
-# cosign signatures.
-
 on:
   push:
     tags: ['v*']
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
-  contents: write      # create releases and upload assets
-  id-token: write      # Sigstore OIDC (cosign + GitHub attestations)
-  attestations: write  # GitHub native attestation API
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
 
 env:
-  BINARY: protoc-gen-connect-rust
+  CI: "true"
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -Dwarnings
+  PROTOC_VERSION: "33.5"
 
 jobs:
+  verify:
+    name: Verify release source
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
+        with:
+          version: ${{ env.PROTOC_VERSION }}
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task ReleaseVerify
+
   build:
+    name: Build ${{ matrix.platform }}
+    needs: verify
     strategy:
+      fail-fast: false
       matrix:
         include:
           - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
-            name: linux-x86_64
-            ext: ""
+            platform: linux-x86_64
           - target: aarch64-unknown-linux-musl
-            os: ubuntu-latest
-            name: linux-aarch64
-            ext: ""
+            os: ubuntu-24.04-arm
+            platform: linux-aarch64
           - target: x86_64-apple-darwin
-            os: macos-latest
-            name: darwin-x86_64
-            ext: ""
+            os: macos-15-intel
+            platform: darwin-x86_64
           - target: aarch64-apple-darwin
             os: macos-latest
-            name: darwin-aarch64
-            ext: ""
+            platform: darwin-aarch64
           - target: x86_64-pc-windows-msvc
             os: windows-latest
-            name: windows-x86_64
-            ext: ".exe"
-
+            platform: windows-x86_64
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+      PLATFORM_NAME: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
           targets: ${{ matrix.target }}
-
-      # musl cross-compilation tools for Linux targets.
-      - name: Install musl tools (Linux)
-        if: contains(matrix.target, 'linux')
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools
-          # For aarch64 cross-compilation
-          if [[ "$TARGET" == "aarch64"* ]]; then
-            sudo apt-get install -y gcc-aarch64-linux-gnu
-            echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
-          fi
-
-      - name: Build
-        env:
-          TARGET: ${{ matrix.target }}
-        run: cargo build --release --target "$TARGET" --bin "$BINARY"
-
-      - name: Package
-        env:
-          REF_NAME: ${{ github.ref_name }}
-          TARGET: ${{ matrix.target }}
-          PLATFORM_NAME: ${{ matrix.name }}
-          EXT: ${{ matrix.ext }}
-        run: |
-          ASSET="${BINARY}-${REF_NAME}-${PLATFORM_NAME}${EXT}"
-          cp "target/${TARGET}/release/${BINARY}${EXT}" "$ASSET"
-          echo "ASSET=$ASSET" >> "$GITHUB_ENV"
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task ReleaseBuild
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task ReleasePackage
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ env.ASSET }}
-          path: ${{ env.ASSET }}
+          name: binaries-${{ matrix.platform }}
+          path: dist/protoc-gen-connect-rust-*
+          if-no-files-found: error
+          retention-days: 7
 
   release:
+    name: Sign, attest and publish release
     needs: build
     runs-on: ubuntu-latest
-
+    timeout-minutes: 20
+    environment: github-release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: binaries-*
           path: artifacts
           merge-multiple: true
-
-      - name: Generate checksums
-        working-directory: artifacts
-        run: |
-          sha256sum ${{ env.BINARY }}-* > checksums-sha256.txt
-          cat checksums-sha256.txt
-
-      # GitHub-native signed SLSA provenance. Stored in the GitHub
-      # attestation API, verifiable without downloading sig/pem:
-      #   gh attestation verify <binary> --repo <owner>/connect-rust
-      #
-      # Runs before cosign so the glob matches only the binaries.
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task ReleaseChecksums
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
-          subject-path: artifacts/${{ env.BINARY }}-*
-
-      - name: Install cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1 (sha-pinned)
-
-      - name: Sign artifacts with cosign (keyless)
-        working-directory: artifacts
-        env:
-          BINARY: ${{ env.BINARY }}
-        run: |
-          for file in "${BINARY}"-*; do
-            cosign sign-blob --yes \
-              --output-signature "${file}.sig" \
-              --output-certificate "${file}.pem" \
-              "$file"
-          done
-
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2 (sha-pinned)
+          subject-path: artifacts/protoc-gen-connect-rust-*
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task ReleaseSign
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           generate_release_notes: true
           files: |
-            artifacts/${{ env.BINARY }}-*
+            artifacts/protoc-gen-connect-rust-*
             artifacts/checksums-sha256.txt
+          fail_on_unmatched_files: true
