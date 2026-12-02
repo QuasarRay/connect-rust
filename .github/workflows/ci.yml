@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task ValidateScripts
       - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task ValidateWorkflows
 
   check:
