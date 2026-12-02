@@ -17,6 +17,10 @@ concurrency:
   group: crates-io-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: pwsh
+
 env:
   CI: "true"
   CARGO_TERM_COLOR: always
@@ -41,7 +45,7 @@ jobs:
       - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
         with:
           version: ${{ env.PROTOC_VERSION }}
-      - run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task ReleaseVerify
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task ReleaseVerify
 
   publish:
     name: Publish in dependency order
@@ -69,4 +73,4 @@ jobs:
       - name: Publish or dry run
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
-        run: pwsh -NoLogo -NoProfile -File .github/scripts/Invoke-CiTask.ps1 -Task Publish
+        run: ./.github/scripts/Invoke-CiTask.ps1 -Task Publish
