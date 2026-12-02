@@ -39,7 +39,7 @@ function Invoke-QualityTask {
                 @('check', '--locked', '-p', 'connectrpc-types', '--no-default-features', '--features', 'json'),
                 @('check', '--locked', '-p', 'connectrpc-types', '--no-default-features', '--features', 'views')
             )
-            foreach ($args in $commands) { Invoke-CiCommand cargo $args }
+            foreach ($commandArgs in $commands) { Invoke-CiCommand cargo $commandArgs }
         }
         Latest {
             Invoke-CiCommand cargo @('update', '--verbose')
