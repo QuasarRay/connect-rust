@@ -2,6 +2,17 @@
 function Invoke-QualityTask {
     param([Parameter(Mandatory)][string] $Task)
     switch ($Task) {
+        BootstrapLock {
+            Invoke-CiCommand cargo @('generate-lockfile')
+            $bytes = [System.IO.File]::ReadAllBytes((Join-Path (Get-Location) 'Cargo.lock'))
+            $encoded = [Convert]::ToBase64String($bytes)
+            Write-Host 'CARGO_LOCK_BEGIN'
+            for ($offset = 0; $offset -lt $encoded.Length; $offset += 2048) {
+                $length = [Math]::Min(2048, $encoded.Length - $offset)
+                Write-Host ('CARGO_LOCK_CHUNK:' + $encoded.Substring($offset, $length))
+            }
+            Write-Host 'CARGO_LOCK_END'
+        }
         Check {
             Invoke-CiCommand cargo @('check', '--locked', '--workspace', '--all-features', '--all-targets')
         }
