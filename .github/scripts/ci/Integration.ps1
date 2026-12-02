@@ -37,7 +37,32 @@ function Invoke-IntegrationTask {
             New-Item -ItemType SymbolicLink -Path $destination -Target $source | Out-Null
         }
         Generated {
-            Invoke-CiCommand task @('generate:all')
+            # Avoid Go-Task's platform shell and generate with native PowerShell.
+            Invoke-CiCommand cargo @('build', '--locked', '--release', '-p', 'connectrpc-codegen', '--bin', 'protoc-gen-connect-rust')
+            Invoke-CiCommand cargo @('build', '--release', '--manifest-path', '../buffa/Cargo.toml', '-p', 'protoc-gen-buffa', '-p', 'protoc-gen-buffa-packaging')
+            $directories = @(
+                'examples/eliza', 'examples/multiservice', 'conformance',
+                'benches/rpc', 'connectrpc-health', 'connectrpc-reflection',
+                'connectrpc-types'
+            )
+            foreach ($directory in $directories) {
+                Push-Location $directory
+                try {
+                    if ($directory -in @('conformance', 'connectrpc-reflection')) { $env:BUF_TOKEN = '' }
+                    Invoke-CiCommand buf @('generate')
+                    if ($directory -eq 'examples/multiservice') {
+                        Invoke-CiCommand buf @('build', '-o', 'descriptor/services.fds.bin')
+                    }
+                    if ($directory -eq 'connectrpc-reflection') {
+                        Invoke-CiCommand buf @(
+                            'build', 'buf.build/grpc/grpc',
+                            '--path', 'grpc/reflection/v1/reflection.proto',
+                            '--path', 'grpc/reflection/v1alpha/reflection.proto',
+                            '-o', 'descriptor/reflection.fds.bin'
+                        )
+                    }
+                } finally { Pop-Location }
+            }
             $paths = @(
                 'conformance/src/generated',
                 'examples/eliza/src/generated',
