@@ -70,5 +70,8 @@ function Invoke-CiScriptLint {
         }
     }
     if (-not $failureObserved) { throw 'Native command exit status did not propagate.' }
+    # The intentionally failing native test leaves LASTEXITCODE=47. Clear it,
+    # otherwise the outer pwsh process reports a false-negative CI failure.
+    $global:LASTEXITCODE = 0
     Write-Host "Parsed and linted $($files.Count) scripts; native error propagation verified."
 }
