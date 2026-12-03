@@ -222,6 +222,13 @@ pub mod client;
 #[cfg_attr(docsrs, doc(cfg(feature = "server")))]
 pub mod server;
 
+/// HTTP/3 server driver with multipath noq admission.
+///
+/// Available independently of the legacy Hyper `server` feature, so a native
+/// HTTP/3 deployment does not need to enable HTTP/1.1 or HTTP/2 support.
+#[cfg(feature = "h3")]
+pub mod h3_server;
+
 // Optional: TLS-aware `axum::serve` counterpart with peer-identity passthrough.
 //
 // Note: this module shadows the extern-prelude `axum` crate within the crate
@@ -388,6 +395,9 @@ pub use server::BoundServer;
 #[cfg(feature = "server")]
 #[cfg_attr(docsrs, doc(cfg(feature = "server")))]
 pub use server::Server;
+
+#[cfg(all(feature = "server", feature = "h3"))]
+pub use h3_server::{H3Server, MultipathNoqAcceptor};
 
 #[cfg(feature = "server")]
 #[cfg_attr(docsrs, doc(cfg(feature = "server")))]

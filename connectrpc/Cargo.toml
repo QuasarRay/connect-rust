@@ -21,6 +21,11 @@ http-body = { workspace = true }
 http-body-util = { workspace = true }
 bytes = { workspace = true }
 
+# Reuse tonic-h3's generic HTTP/3 utilities with our native noq backend.
+h3 = { workspace = true, optional = true }
+h3-util = { workspace = true, optional = true }
+h3-noq = { workspace = true, optional = true }
+
 # Tower service abstraction (the foundation)
 tower = { workspace = true }
 
@@ -95,6 +100,7 @@ rustls-pki-types = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tempfile = { workspace = true }
 rcgen = { workspace = true }
+rustls = { workspace = true }
 buffa-types = { workspace = true }
 h2 = { workspace = true }
 
@@ -113,6 +119,9 @@ json = ["buffa/json"]
 gzip = ["dep:flate2"]
 zstd = ["dep:zstd"]
 
+# Native HTTP/3 uses noq exclusively; core RPC processing remains Tower-based.
+h3 = ["dep:h3", "dep:h3-util", "dep:h3-noq", "tokio/net"]
+
 # Standalone hyper-based server (convenience feature)
 server = [
     "hyper/server",
@@ -129,6 +138,7 @@ server = [
     "dep:libc",
     "dep:tower-http",
     "tokio/net",
+    "h3",
 ]
 
 # HTTP client with connection pooling
@@ -144,6 +154,7 @@ client = [
     "dep:hyper",
     "dep:hyper-util",
     "tokio/net",
+    "h3",
 ]
 
 # TLS support for the built-in server (Server::with_tls)

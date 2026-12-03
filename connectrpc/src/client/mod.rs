@@ -355,6 +355,13 @@ where
     }
 }
 
+// Native multipath HTTP/3 transport; HTTP/3 connection management is
+// delegated to h3-util, and QUIC to the vendored h3-noq backend.
+#[cfg(feature = "h3")]
+pub mod h3;
+#[cfg(feature = "h3")]
+pub use h3::{H3Client, MultipathNoqConnector};
+
 // Raw HTTP/2 connection transport — see module docs for when to use vs HttpClient.
 #[cfg(feature = "client")]
 mod http2;

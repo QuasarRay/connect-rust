@@ -23,7 +23,8 @@ exclude = [
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.88"
+# Locked aes 0.9.4 and uuid 1.29.3 require rustc 1.89.
+rust-version = "1.89"
 license = "Apache-2.0"
 repository = "https://github.com/connectrpc/connect-rust"
 keywords = ["connectrpc", "grpc", "rpc", "protobuf", "tower"]
@@ -35,6 +36,11 @@ http = "1"
 http-body = "1"
 http-body-util = "0.1"
 bytes = { version = "1.6", features = ["serde"] }
+
+# HTTP/3-only QUIC transport (reuses the existing vendored h3-noq backend)
+h3 = "0.0.8"
+h3-util = { version = "0.0.6", default-features = false }
+h3-noq = { path = "transports/h3-noq" }
 
 # Tower service abstraction
 tower = { version = "0.5", features = ["util", "buffer"] }
