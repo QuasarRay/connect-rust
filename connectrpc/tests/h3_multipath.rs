@@ -11,20 +11,25 @@
 
 use std::{
     net::{Ipv4Addr, SocketAddr},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
 use bytes::Bytes;
+use futures::StreamExt;
 use connectrpc::{
-    ConnectRpcService, RequestContext, Response, Router,
+    ConnectError, ConnectRpcService, RequestContext, Response, Router, ServiceStream,
     client::{ClientTransport, H3Client, MultipathNoqConnector, full_body},
     h3_server::{H3Server, MultipathNoqAcceptor},
-    handler_fn,
+    bidi_streaming_handler_fn, client_streaming_handler_fn, handler_fn, streaming_handler_fn,
 };
 use h3_noq::noq;
 use http::{Request, StatusCode};
-use http_body_util::BodyExt;
+use http_body::Frame;
+use http_body_util::{BodyExt, Collected, StreamBody};
 
 #[tokio::test]
 async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
@@ -54,13 +59,57 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
     let primary = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let secondary = SocketAddr::from((Ipv4Addr::new(127, 0, 0, 2), port));
 
-    let router = Router::new().route(
-        "svc",
-        "Echo",
-        handler_fn(|_ctx: RequestContext, _request: buffa_types::Empty| async {
-            Response::ok(buffa_types::Empty::default())
-        }),
-    );
+    let messages_seen = Arc::new(AtomicUsize::new(0));
+    let client_messages_seen = Arc::clone(&messages_seen);
+    let router = Router::new()
+        .route(
+            "svc",
+            "Echo",
+            handler_fn(|_ctx: RequestContext, _request: buffa_types::Empty| async {
+                Response::ok(buffa_types::Empty::default())
+            }),
+        )
+        .route_server_stream(
+            "svc",
+            "ServerStream",
+            streaming_handler_fn(|_ctx: RequestContext, _request: buffa_types::Empty| async {
+                let responses: ServiceStream<buffa_types::Empty> = Box::pin(
+                    futures::stream::iter(
+                        (0..3).map(|_| Ok(buffa_types::Empty::default())),
+                    ),
+                );
+                Response::ok(responses)
+            }),
+        )
+        .route_client_stream(
+            "svc",
+            "ClientStream",
+            client_streaming_handler_fn(
+                move |_ctx: RequestContext, mut messages: ServiceStream<buffa_types::Empty>| {
+                    let messages_seen = Arc::clone(&client_messages_seen);
+                    async move {
+                        let mut count = 0;
+                        while let Some(message) = messages.next().await {
+                            message?;
+                            count += 1;
+                        }
+                        messages_seen.store(count, Ordering::SeqCst);
+                        Response::ok(buffa_types::Empty::default())
+                    }
+                },
+            ),
+        )
+        .route_bidi_stream(
+            "svc",
+            "Bidi",
+            bidi_streaming_handler_fn(
+                |_ctx: RequestContext, messages: ServiceStream<buffa_types::Empty>| async move {
+                    let replies: ServiceStream<buffa_types::Empty> =
+                        Box::pin(messages.map(|result| result.map(|_| buffa_types::Empty::default())));
+                    Response::ok(replies)
+                },
+            ),
+        );
     let server = tokio::spawn(async move {
         H3Server::new(MultipathNoqAcceptor::new(endpoint))
             .serve(ConnectRpcService::new(router))
@@ -139,6 +188,100 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
     assert_eq!(status, "0");
     assert_eq!(grpc_body.to_bytes().as_ref(), &[0, 0, 0, 0, 0]);
 
+    // Server streaming returns three distinct message envelopes.
+    let server_stream = Request::post(format!("https://localhost:{port}/svc/ServerStream"))
+        .header("content-type", "application/grpc+proto")
+        .header("te", "trailers")
+        .body(full_body(Bytes::from_static(&[0, 0, 0, 0, 0])))
+        .expect("server-streaming request");
+    let streamed_response = tokio::time::timeout(
+        Duration::from_secs(15),
+        client.send(server_stream),
+    )
+    .await
+    .expect("server-streaming HTTP/3 timed out")
+    .expect("server-streaming HTTP/3 failed");
+    assert_eq!(streamed_response.status(), StatusCode::OK);
+    let body = streamed_response
+        .into_body()
+        .collect()
+        .await
+        .expect("server-streaming response body");
+    assert_grpc_empty_messages(body, 3);
+
+    // Split three inbound envelopes across unrelated HTTP DATA boundaries.
+    // The first message's five-byte header spans two frames.
+    let chunks = [
+        Bytes::from_static(&[0, 0]),
+        Bytes::from_static(&[0, 0, 0, 0, 0, 0, 0]),
+        Bytes::from_static(&[0, 0, 0, 0, 0, 0]),
+    ];
+    let inbound = StreamBody::new(futures::stream::iter(
+        chunks
+            .into_iter()
+            .map(|chunk| Ok::<_, ConnectError>(Frame::data(chunk))),
+    ))
+    .boxed();
+    let client_stream = Request::post(format!("https://localhost:{port}/svc/ClientStream"))
+        .header("content-type", "application/grpc+proto")
+        .header("te", "trailers")
+        .body(inbound)
+        .expect("client-streaming request");
+    let aggregated = tokio::time::timeout(
+        Duration::from_secs(15),
+        client.send(client_stream),
+    )
+    .await
+    .expect("client-streaming HTTP/3 timed out")
+    .expect("client-streaming HTTP/3 failed");
+    assert_eq!(aggregated.status(), StatusCode::OK);
+    assert_grpc_empty_messages(
+        aggregated
+            .into_body()
+            .collect()
+            .await
+            .expect("client-streaming response body"),
+        1,
+    );
+    assert_eq!(messages_seen.load(Ordering::SeqCst), 3);
+
+    // Bidirectional streaming receives and returns multiple framed messages.
+    let bidi = Request::post(format!("https://localhost:{port}/svc/Bidi"))
+        .header("content-type", "application/grpc+proto")
+        .header("te", "trailers")
+        .body(full_body(Bytes::from_static(&[
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ])))
+        .expect("bidirectional streaming request");
+    let replies = tokio::time::timeout(Duration::from_secs(15), client.send(bidi))
+        .await
+        .expect("bidirectional HTTP/3 timed out")
+        .expect("bidirectional HTTP/3 failed");
+    assert_eq!(replies.status(), StatusCode::OK);
+    assert_grpc_empty_messages(
+        replies
+            .into_body()
+            .collect()
+            .await
+            .expect("bidirectional HTTP/3 response body"),
+        2,
+    );
+
     server.abort();
     let _ = server.await;
+}
+
+fn assert_grpc_empty_messages(body: Collected<Bytes>, count: usize) {
+    let status = body
+        .trailers()
+        .and_then(|trailers| trailers.get("grpc-status"))
+        .expect("gRPC streaming response status")
+        .to_str()
+        .expect("gRPC status must be UTF-8");
+    assert_eq!(status, "0");
+    assert_eq!(
+        body.to_bytes(),
+        Bytes::from(vec![0u8; 5 * count]),
+        "unexpected gRPC message envelopes"
+    );
 }
