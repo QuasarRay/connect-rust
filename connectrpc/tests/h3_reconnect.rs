@@ -28,7 +28,7 @@ use tokio::sync::mpsc;
 /// The already-tested MultipathNoqAcceptor is not modified for instrumentation.
 struct RecordingAcceptor {
     endpoint: noq::Endpoint,
-    accepted: mpsc::UnboundedSender<noq::Connection>,
+    accepted: mpsc::UnboundedSender<(noq::Connection, noq::PathId)>,
 }
 
 impl H3Acceptor for RecordingAcceptor {
@@ -55,18 +55,19 @@ impl H3Acceptor for RecordingAcceptor {
                     if let Ok(noq::PathEvent::Established { id, .. }) = event
                         && id != noq::PathId::ZERO
                     {
-                        return true;
+                        return Some(id);
                     }
                 }
-                false
+                None
             })
             .await
-            .unwrap_or(false);
-            if !validated {
+            .ok()
+            .flatten();
+            let Some(secondary_path_id) = validated else {
                 conn.close(0u32.into(), b"secondary path required");
                 continue;
-            }
-            if self.accepted.send(conn.clone()).is_err() {
+            };
+            if self.accepted.send((conn.clone(), secondary_path_id)).is_err() {
                 conn.close(0u32.into(), b"test receiver closed");
                 return Ok(None);
             }
@@ -166,10 +167,11 @@ async fn same_h3_client_reconnects_after_remote_connection_close() {
             .is_empty()
     );
 
-    let initial_connection = tokio::time::timeout(Duration::from_secs(5), accepted.recv())
-        .await
-        .expect("first accepted connection missing")
-        .expect("server did not record first connection");
+    let (initial_connection, _initial_secondary) =
+        tokio::time::timeout(Duration::from_secs(5), accepted.recv())
+            .await
+            .expect("first accepted connection missing")
+            .expect("server did not record first connection");
     // Remote close kills a validated two-path QUIC session. Its cached HTTP/3
     // request sender must not poison later calls on the SAME H3Client handle.
     initial_connection.close(0u32.into(), b"intentional reconnect test");
@@ -177,8 +179,48 @@ async fn same_h3_client_reconnects_after_remote_connection_close() {
         .await
         .expect("first QUIC connection did not close");
 
-    // Each attempt is a NEW side-effect-free Echo call, not a transparent
-    // replay of an RPC whose outcome might be unknown.
+    await_reconnected_echo(&client, port).await;
+
+    let (replacement, secondary_path_id) =
+        tokio::time::timeout(Duration::from_secs(5), accepted.recv())
+            .await
+            .expect("no replacement QUIC connection accepted")
+            .expect("server did not record reconnect");
+    assert_ne!(
+        initial_connection.stable_id(),
+        replacement.stable_id(),
+        "the request must use a new authenticated QUIC session"
+    );
+
+    // Independently inject path failure on that new multipath session.
+    // The production client's path monitor must retire the QUIC connection
+    // when the server abandons its secondary path. No new H3Client is built.
+    replacement
+        .path(secondary_path_id)
+        .expect("validated secondary server path")
+        .close()
+        .expect("inject secondary path abandonment");
+    tokio::time::timeout(Duration::from_secs(5), replacement.closed())
+        .await
+        .expect("client did not fail-close after secondary path loss");
+
+    await_reconnected_echo(&client, port).await;
+    let (third_connection, _) = tokio::time::timeout(Duration::from_secs(5), accepted.recv())
+        .await
+        .expect("no third QUIC connection accepted")
+        .expect("server did not record path-loss reconnect");
+    assert_ne!(
+        replacement.stable_id(),
+        third_connection.stable_id(),
+        "path-loss recovery must establish a new authenticated session"
+    );
+
+    server.abort();
+    let _ = server.await;
+}
+
+/// New, side-effect-free calls; never silently replay an interrupted RPC.
+async fn await_reconnected_echo(client: &H3Client, port: u16) {
     let recovered = tokio::time::timeout(Duration::from_secs(15), async {
         loop {
             match tokio::time::timeout(Duration::from_secs(3), client.send(echo_request(port)))
@@ -201,19 +243,6 @@ async fn same_h3_client_reconnects_after_remote_connection_close() {
             .to_bytes()
             .is_empty()
     );
-
-    let replacement = tokio::time::timeout(Duration::from_secs(5), accepted.recv())
-        .await
-        .expect("no replacement QUIC connection accepted")
-        .expect("server did not record reconnect");
-    assert_ne!(
-        initial_connection.stable_id(),
-        replacement.stable_id(),
-        "the request must use a new authenticated QUIC session"
-    );
-
-    server.abort();
-    let _ = server.await;
 }
 
 fn echo_request(port: u16) -> Request<connectrpc::client::ClientBody> {
