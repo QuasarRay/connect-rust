@@ -158,7 +158,7 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
     client_endpoint.set_default_client_config(client_config);
 
     let connector = MultipathNoqConnector::new(
-        client_endpoint,
+        client_endpoint.clone(),
         primary,
         "localhost",
         vec![noq::FourTuple::from(secondary)],
@@ -286,6 +286,53 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
             .expect("bidirectional HTTP/3 response body"),
         2,
     );
+
+    // Fault injection: a separate connection negotiates two QUIC paths,
+    // then deliberately abandons its secondary path. The server must
+    // terminate that connection instead of accepting single-path fallback.
+    let fault_conn = client_endpoint
+        .connect(primary, "localhost")
+        .expect("start fault-injection connection")
+        .await
+        .expect("complete fault-injection handshake");
+    assert!(fault_conn.is_multipath_enabled());
+    let secondary_path = tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            match fault_conn
+                .open_path_ensure(noq::FourTuple::from(secondary), noq::PathStatus::Available)
+                .await
+            {
+                Ok(path) => break path,
+                Err(noq::PathError::RemoteCidsExhausted | noq::PathError::MaxPathIdReached) => {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                Err(error) => panic!("secondary path failed permanently: {error}"),
+            }
+        }
+    })
+    .await
+    .expect("secondary QUIC path validation timed out");
+    assert_ne!(secondary_path.id(), noq::PathId::ZERO);
+
+    // Allow the server acceptor to observe the Established event and install
+    // its fail-close monitor before injecting PATH_ABANDON.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    secondary_path.close().expect("abandon secondary QUIC path");
+    tokio::time::timeout(Duration::from_secs(5), fault_conn.closed())
+        .await
+        .expect("server must close a connection that falls below two paths");
+
+    // The failed connection must not interfere with other authenticated
+    // HTTP/3 sessions served by the same listener.
+    let survivor = Request::post(format!("https://localhost:{port}/svc/Echo"))
+        .header("content-type", "application/proto")
+        .body(full_body(Bytes::new()))
+        .expect("surviving RPC");
+    let surviving_response = tokio::time::timeout(Duration::from_secs(5), client.send(survivor))
+        .await
+        .expect("surviving HTTP/3 RPC timed out")
+        .expect("surviving HTTP/3 RPC failed");
+    assert_eq!(surviving_response.status(), StatusCode::OK);
 
     server.abort();
     let _ = server.await;
