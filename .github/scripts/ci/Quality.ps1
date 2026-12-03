@@ -14,7 +14,12 @@ function Invoke-QualityTask {
             Invoke-CiCommand cargo @('check', '--locked', '--workspace', '--all-features', '--all-targets')
         }
         Test {
-            Invoke-CiCommand cargo @('test', '--locked', '--workspace', '--all-features')
+            # Run the timing-sensitive 3,000-call HTTP/2 stress test in its own
+            # test process, still mandatory, without unrelated tests running in
+            # parallel on the same runner. Preserve parallelism for the rest.
+            $h2Stress = 'server::tests::http2_early_return_keeps_connection_alive_under_small_frames'
+            Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--all-features', '--lib', $h2Stress, '--', '--exact')
+            Invoke-CiCommand cargo @('test', '--locked', '--workspace', '--all-features', '--', '--skip', $h2Stress)
         }
         H3Smoke {
             Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--all-features', '--test', 'h3_multipath')
