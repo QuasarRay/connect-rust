@@ -119,6 +119,31 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
 
     let mut roots = rustls::RootCertStore::empty();
     roots.add(certificate).expect("trust test certificate");
+
+    // A client that proposes only h2 must fail QUIC/TLS ALPN negotiation,
+    // without terminating the HTTP/3 server's accept loop. A valid client
+    // connects immediately afterward and exercises the whole RPC suite.
+    let mut incompatible_tls = rustls::ClientConfig::builder()
+        .with_root_certificates(roots.clone())
+        .with_no_client_auth();
+    incompatible_tls.alpn_protocols = vec![b"h2".to_vec()];
+    let incompatible_config = noq::ClientConfig::new(Arc::new(
+        noq::crypto::rustls::QuicClientConfig::try_from(incompatible_tls)
+            .expect("incompatible QUIC TLS config"),
+    ));
+    let incompatible_endpoint =
+        noq::Endpoint::client(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)))
+            .expect("incompatible client endpoint");
+    incompatible_endpoint.set_default_client_config(incompatible_config);
+    assert!(
+        incompatible_endpoint
+            .connect(primary, "localhost")
+            .expect("begin incompatible handshake")
+            .await
+            .is_err(),
+        "the server must reject h2 ALPN over QUIC"
+    );
+
     let mut client_tls = rustls::ClientConfig::builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
