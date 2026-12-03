@@ -67,7 +67,11 @@ impl H3Acceptor for RecordingAcceptor {
                 conn.close(0u32.into(), b"secondary path required");
                 continue;
             };
-            if self.accepted.send((conn.clone(), secondary_path_id)).is_err() {
+            if self
+                .accepted
+                .send((conn.clone(), secondary_path_id))
+                .is_err()
+            {
                 conn.close(0u32.into(), b"test receiver closed");
                 return Ok(None);
             }
@@ -78,7 +82,7 @@ impl H3Acceptor for RecordingAcceptor {
 }
 
 #[tokio::test]
-async fn same_h3_client_reconnects_after_remote_connection_close() {
+async fn same_h3_client_recovers_from_remote_close_and_secondary_path_loss() {
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()])
         .expect("test TLS certificate");
     let key = rustls::pki_types::PrivatePkcs8KeyDer::from(cert.signing_key.serialize_der());
