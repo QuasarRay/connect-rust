@@ -23,9 +23,11 @@ function Invoke-QualityTask {
         }
         H3Smoke {
             Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--all-features', '--test', 'h3_multipath')
+            Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--all-features', '--test', 'h3_reconnect')
             # This must compile and exercise both H3Client and H3Server without
             # enabling the legacy client/server or the default features.
             Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'h3', '--test', 'h3_multipath')
+            Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'h3', '--test', 'h3_reconnect')
         }
         Clippy {
             Invoke-CiCommand cargo @('clippy', '--locked', '--workspace', '--all-features', '--all-targets', '--', '-D', 'warnings')
