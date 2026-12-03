@@ -47,14 +47,12 @@ impl ElizaService for GeneratedEliza {
         request: ServiceRequest<'_, IntroduceRequest>,
     ) -> ServiceResult<ServiceStream<IntroduceResponse>> {
         let name = request.name.to_owned();
-        Response::stream_ok(futures::stream::iter(
-            ["welcome", "ready"].map(|word| {
-                Ok(IntroduceResponse {
-                    sentence: format!("{word} {name}"),
-                    ..Default::default()
-                })
-            }),
-        ))
+        Response::stream_ok(futures::stream::iter(["welcome", "ready"].map(|word| {
+            Ok(IntroduceResponse {
+                sentence: format!("{word} {name}"),
+                ..Default::default()
+            })
+        })))
     }
 
     async fn converse(
@@ -93,14 +91,19 @@ async fn generated_eliza_rpc_methods_run_on_authenticated_multipath_h3() {
     let server_endpoint =
         noq::Endpoint::server(server_config, SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)))
             .expect("server endpoint");
-    let port = server_endpoint.local_addr().expect("server local address").port();
+    let port = server_endpoint
+        .local_addr()
+        .expect("server local address")
+        .port();
     let primary = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let secondary = SocketAddr::from((Ipv4Addr::new(127, 0, 0, 2), port));
 
     // The code-generated dispatcher is the actual HTTP/3 service.
     let server = tokio::spawn(async move {
         H3Server::new(MultipathNoqAcceptor::new(server_endpoint))
-            .serve(ConnectRpcService::new(ElizaServiceServer::new(GeneratedEliza)))
+            .serve(ConnectRpcService::new(ElizaServiceServer::new(
+                GeneratedEliza,
+            )))
             .await
     });
 
@@ -176,7 +179,13 @@ async fn generated_eliza_rpc_methods_run_on_authenticated_multipath_h3() {
                     .sentence,
                 "ready Ada"
             );
-            assert!(intros.message().await.expect("end of introductions").is_none());
+            assert!(
+                intros
+                    .message()
+                    .await
+                    .expect("end of introductions")
+                    .is_none()
+            );
 
             let mut conversation = client.converse().await.expect("generated bidi stream");
             conversation
