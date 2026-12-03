@@ -2,12 +2,7 @@
 //!
 //! This test deliberately uses the native H3Client/H3Server pair, not Hyper's
 //! TCP server or the legacy HTTP/2 conformance harness.
-#![cfg(all(
-    feature = "server",
-    feature = "client",
-    feature = "server-tls",
-    feature = "client-tls"
-))]
+#![cfg(feature = "h3")]
 
 use std::{
     net::{Ipv4Addr, SocketAddr},

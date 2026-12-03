@@ -23,6 +23,9 @@ function Invoke-QualityTask {
         }
         H3Smoke {
             Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--all-features', '--test', 'h3_multipath')
+            # This must compile and exercise both H3Client and H3Server without
+            # enabling the legacy client/server or the default features.
+            Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'h3', '--test', 'h3_multipath')
         }
         Clippy {
             Invoke-CiCommand cargo @('clippy', '--locked', '--workspace', '--all-features', '--all-targets', '--', '-D', 'warnings')
@@ -40,6 +43,7 @@ function Invoke-QualityTask {
             $commands = @(
                 @('check', '--locked', '-p', 'connectrpc', '--no-default-features'),
                 @('test', '--locked', '-p', 'connectrpc', '--no-default-features'),
+                @('check', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'h3'),
                 @('check', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'server'),
                 @('check', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'axum,server')
             )
