@@ -21,7 +21,9 @@ function Invoke-IntegrationTask {
             Invoke-CiCommand git @('diff', '--exit-code', '--', 'CHANGELOG.md')
         }
         BuffaVersion {
-            $version = Get-LockedPackageVersion -Package buffa
+            # Checked-in generated files use the 0.9.1 codegen output.
+            # Do not silently select the newer runtime dependency version from Cargo.lock.
+            $version = '0.9.1'
             Write-CiFileCommand -Kind Output -Name version -Value $version
         }
         LinkBuffa {

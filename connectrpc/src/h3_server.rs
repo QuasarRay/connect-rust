@@ -62,10 +62,10 @@ impl H3Acceptor for MultipathNoqAcceptor {
             let mut events = conn.path_events();
             let validated = tokio::time::timeout(self.path_timeout, async {
                 while let Some(event) = events.next().await {
-                    if let Ok(h3_noq::noq::PathEvent::Established { id, .. }) = event {
-                        if id != h3_noq::noq::PathId::ZERO {
-                            return Some(id);
-                        }
+                    if let Ok(h3_noq::noq::PathEvent::Established { id, .. }) = event
+                        && id != h3_noq::noq::PathId::ZERO
+                    {
+                        return Some(id);
                     }
                 }
                 None

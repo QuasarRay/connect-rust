@@ -84,7 +84,7 @@ impl H3Connector for MultipathNoqConnector {
         for path in self.secondary_paths.iter() {
             let opened = tokio::time::timeout(
                 self.path_timeout,
-                conn.open_path_ensure(path.clone(), h3_noq::noq::PathStatus::Available),
+                conn.open_path_ensure(*path, h3_noq::noq::PathStatus::Available),
             )
             .await??;
             if opened.id() != h3_noq::noq::PathId::ZERO {
