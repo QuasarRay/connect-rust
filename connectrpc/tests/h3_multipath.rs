@@ -19,13 +19,15 @@ use std::{
 };
 
 use bytes::Bytes;
-use futures::StreamExt;
 use connectrpc::{
     ConnectError, ConnectRpcService, RequestContext, Response, Router, ServiceStream,
+    bidi_streaming_handler_fn,
     client::{ClientTransport, H3Client, MultipathNoqConnector, full_body},
+    client_streaming_handler_fn,
     h3_server::{H3Server, MultipathNoqAcceptor},
-    bidi_streaming_handler_fn, client_streaming_handler_fn, handler_fn, streaming_handler_fn,
+    handler_fn, streaming_handler_fn,
 };
+use futures::StreamExt;
 use h3_noq::noq;
 use http::{Request, StatusCode};
 use http_body::Frame;
@@ -73,11 +75,9 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
             "svc",
             "ServerStream",
             streaming_handler_fn(|_ctx: RequestContext, _request: buffa_types::Empty| async {
-                let responses: ServiceStream<buffa_types::Empty> = Box::pin(
-                    futures::stream::iter(
-                        (0..3).map(|_| Ok(buffa_types::Empty::default())),
-                    ),
-                );
+                let responses: ServiceStream<buffa_types::Empty> = Box::pin(futures::stream::iter(
+                    (0..3).map(|_| Ok(buffa_types::Empty::default())),
+                ));
                 Response::ok(responses)
             }),
         )
@@ -104,8 +104,9 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
             "Bidi",
             bidi_streaming_handler_fn(
                 |_ctx: RequestContext, messages: ServiceStream<buffa_types::Empty>| async move {
-                    let replies: ServiceStream<buffa_types::Empty> =
-                        Box::pin(messages.map(|result| result.map(|_| buffa_types::Empty::default())));
+                    let replies: ServiceStream<buffa_types::Empty> = Box::pin(
+                        messages.map(|result| result.map(|_| buffa_types::Empty::default())),
+                    );
                     Response::ok(replies)
                 },
             ),
@@ -194,13 +195,11 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
         .header("te", "trailers")
         .body(full_body(Bytes::from_static(&[0, 0, 0, 0, 0])))
         .expect("server-streaming request");
-    let streamed_response = tokio::time::timeout(
-        Duration::from_secs(15),
-        client.send(server_stream),
-    )
-    .await
-    .expect("server-streaming HTTP/3 timed out")
-    .expect("server-streaming HTTP/3 failed");
+    let streamed_response =
+        tokio::time::timeout(Duration::from_secs(15), client.send(server_stream))
+            .await
+            .expect("server-streaming HTTP/3 timed out")
+            .expect("server-streaming HTTP/3 failed");
     assert_eq!(streamed_response.status(), StatusCode::OK);
     let body = streamed_response
         .into_body()
@@ -220,20 +219,17 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
         chunks
             .into_iter()
             .map(|chunk| Ok::<_, ConnectError>(Frame::data(chunk))),
-    ))
-    .boxed();
+    ));
+    let inbound = BodyExt::boxed(inbound);
     let client_stream = Request::post(format!("https://localhost:{port}/svc/ClientStream"))
         .header("content-type", "application/grpc+proto")
         .header("te", "trailers")
         .body(inbound)
         .expect("client-streaming request");
-    let aggregated = tokio::time::timeout(
-        Duration::from_secs(15),
-        client.send(client_stream),
-    )
-    .await
-    .expect("client-streaming HTTP/3 timed out")
-    .expect("client-streaming HTTP/3 failed");
+    let aggregated = tokio::time::timeout(Duration::from_secs(15), client.send(client_stream))
+        .await
+        .expect("client-streaming HTTP/3 timed out")
+        .expect("client-streaming HTTP/3 failed");
     assert_eq!(aggregated.status(), StatusCode::OK);
     assert_grpc_empty_messages(
         aggregated
