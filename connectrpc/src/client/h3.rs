@@ -3,13 +3,7 @@
 //! The RPC layer remains independent of QUIC. The connector admits a connection
 //! only after noq negotiates multipath and validates a secondary network path.
 
-use std::{
-    collections::HashSet,
-    io,
-    net::SocketAddr,
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::HashSet, io, net::SocketAddr, sync::Arc, time::Duration};
 
 use bytes::Bytes;
 use futures::StreamExt;
@@ -75,7 +69,10 @@ impl H3Connector for MultipathNoqConnector {
     type BS = h3_noq::BidiStream<Bytes>;
 
     async fn connect(&self) -> Result<Self::CONN, h3_util::Error> {
-        let conn = self.endpoint.connect(self.remote, &self.server_name)?.await?;
+        let conn = self
+            .endpoint
+            .connect(self.remote, &self.server_name)?
+            .await?;
         if !conn.is_multipath_enabled() {
             return Err(io::Error::other("peer did not negotiate multipath QUIC").into());
         }
@@ -105,7 +102,9 @@ impl H3Connector for MultipathNoqConnector {
             let mut primary_alive = true;
             while let Some(event) = events.next().await {
                 match event {
-                    Ok(h3_noq::noq::PathEvent::Established { id, .. }) if id != h3_noq::noq::PathId::ZERO => {
+                    Ok(h3_noq::noq::PathEvent::Established { id, .. })
+                        if id != h3_noq::noq::PathId::ZERO =>
+                    {
                         secondaries.insert(id);
                     }
                     Ok(h3_noq::noq::PathEvent::Abandoned { id, .. }) => {
@@ -200,7 +199,9 @@ mod tests {
             "localhost",
             Vec::<h3_noq::noq::FourTuple>::new(),
         );
-        let error = result.err().expect("empty secondary paths must be rejected");
+        let error = result
+            .err()
+            .expect("empty secondary paths must be rejected");
         assert_eq!(error.code, ErrorCode::InvalidArgument);
     }
 
@@ -217,8 +218,7 @@ mod tests {
         )
         .expect("connector configuration");
         let uri: Uri = "http://localhost:4433".parse().expect("HTTP URI");
-        let error = H3Client::new(connector, uri)
-            .expect_err("plaintext HTTP must be rejected");
+        let error = H3Client::new(connector, uri).expect_err("plaintext HTTP must be rejected");
         assert_eq!(error.code, ErrorCode::InvalidArgument);
     }
 }

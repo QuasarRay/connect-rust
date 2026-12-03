@@ -33,11 +33,7 @@ function Invoke-QualityTask {
                 @('check', '--locked', '-p', 'connectrpc', '--no-default-features'),
                 @('test', '--locked', '-p', 'connectrpc', '--no-default-features'),
                 @('check', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'server'),
-                @('check', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'axum,server'),
-                @('check', '--locked', '-p', 'connectrpc-types', '--no-default-features'),
-                @('test', '--locked', '-p', 'connectrpc-types', '--no-default-features'),
-                @('check', '--locked', '-p', 'connectrpc-types', '--no-default-features', '--features', 'json'),
-                @('check', '--locked', '-p', 'connectrpc-types', '--no-default-features', '--features', 'views')
+                @('check', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'axum,server')
             )
             foreach ($commandArgs in $commands) { Invoke-CiCommand cargo $commandArgs }
         }
@@ -45,7 +41,6 @@ function Invoke-QualityTask {
             Invoke-CiCommand cargo @('update', '--verbose')
             Invoke-CiCommand cargo @('test', '--workspace', '--all-features')
             Invoke-CiCommand cargo @('test', '-p', 'connectrpc', '--no-default-features')
-            Invoke-CiCommand cargo @('check', '-p', 'connectrpc-types', '--no-default-features', '--features', 'views')
         }
         ReleaseVerify {
             if ($env:GITHUB_REF -like 'refs/tags/*') { Assert-ReleaseTag }

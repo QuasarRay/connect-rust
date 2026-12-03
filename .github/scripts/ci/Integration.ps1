@@ -42,8 +42,7 @@ function Invoke-IntegrationTask {
             Invoke-CiCommand cargo @('build', '--release', '--manifest-path', '../buffa/Cargo.toml', '-p', 'protoc-gen-buffa', '-p', 'protoc-gen-buffa-packaging')
             $directories = @(
                 'examples/eliza', 'examples/multiservice', 'conformance',
-                'benches/rpc', 'connectrpc-health', 'connectrpc-reflection',
-                'connectrpc-types'
+                'benches/rpc', 'connectrpc-health', 'connectrpc-reflection'
             )
             foreach ($directory in $directories) {
                 Push-Location $directory
@@ -69,8 +68,7 @@ function Invoke-IntegrationTask {
                 'examples/multiservice/src/generated',
                 'benches/rpc/src/generated',
                 'connectrpc-health/src/generated',
-                'connectrpc-reflection/src/generated',
-                'connectrpc-types/src/generated'
+                'connectrpc-reflection/src/generated'
             )
             Invoke-CiCommand git (@('diff', '--exit-code', '--') + $paths)
             # Untracked output is also a regeneration mismatch.

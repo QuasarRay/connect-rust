@@ -8,7 +8,7 @@ use std::{collections::HashSet, time::Duration};
 use bytes::Bytes;
 use futures::StreamExt;
 use h3_util::{
-    server::{H3Acceptor, is_benign_connection_close},
+    server::H3Acceptor,
     server_body::{H3IncomingServer, send_h3_server_body},
 };
 use http::{Request, Response};
@@ -86,7 +86,9 @@ impl H3Acceptor for MultipathNoqAcceptor {
                 let mut secondaries = HashSet::from([secondary]);
                 while let Some(event) = events.next().await {
                     match event {
-                        Ok(h3_noq::noq::PathEvent::Established { id, .. }) if id != h3_noq::noq::PathId::ZERO => {
+                        Ok(h3_noq::noq::PathEvent::Established { id, .. })
+                            if id != h3_noq::noq::PathId::ZERO =>
+                        {
                             secondaries.insert(id);
                         }
                         Ok(h3_noq::noq::PathEvent::Abandoned { id, .. }) => {
@@ -154,7 +156,7 @@ async fn serve_connection<A: H3Acceptor, D: Dispatcher>(
         let resolver = match conn.accept().await {
             Ok(Some(resolver)) => resolver,
             Ok(None) => return Ok(()),
-            Err(error) if is_benign_connection_close(&error) => return Ok(()),
+            Err(error) if error.is_h3_no_error() => return Ok(()),
             Err(error) => return Err(error.into()),
         };
         let service = service.clone();
@@ -180,7 +182,9 @@ async fn serve_request<A: H3Acceptor, D: Dispatcher>(
         .map_err(|never| match never {})?;
 
     let (parts, body) = response.into_parts();
-    sender.send_response(Response::from_parts(parts, ())).await?;
+    sender
+        .send_response(Response::from_parts(parts, ()))
+        .await?;
     send_h3_server_body::<_, A::BS>(&mut sender, body).await?;
     Ok(())
 }
