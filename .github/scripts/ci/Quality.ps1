@@ -16,6 +16,9 @@ function Invoke-QualityTask {
         Test {
             Invoke-CiCommand cargo @('test', '--locked', '--workspace', '--all-features')
         }
+        H3Smoke {
+            Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--all-features', '--test', 'h3_multipath')
+        }
         Clippy {
             Invoke-CiCommand cargo @('clippy', '--locked', '--workspace', '--all-features', '--all-targets', '--', '-D', 'warnings')
             Invoke-CiCommand cargo @('clippy', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'server', '--all-targets', '--', '-D', 'warnings')

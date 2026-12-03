@@ -95,6 +95,24 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
       - run: ./.github/scripts/Invoke-CiTask.ps1 -Task Test
 
+  h3-smoke:
+    name: HTTP/3 multipath smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # pinned
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+      - uses: arduino/setup-protoc@c65c819552d16ad3c9b72d9dfd5ba5237b9c906b # v3.0.0
+        with:
+          version: ${{ env.PROTOC_VERSION }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: ./.github/scripts/Invoke-CiTask.ps1 -Task H3Smoke
+
   clippy:
     name: Clippy
     runs-on: ubuntu-latest

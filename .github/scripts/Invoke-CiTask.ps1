@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet(
         'ValidateWorkflows', 'ValidateScripts', 'Check', 'MsrvVersion', 'MsrvCheck', 'Test',
-        'Clippy', 'Format', 'Docs', 'Minimal', 'Latest', 'ReleaseVerify',
+        'Clippy', 'Format', 'Docs', 'Minimal', 'H3Smoke', 'Latest', 'ReleaseVerify',
         'InstallChangie', 'Changelog', 'BuffaVersion', 'LinkBuffa',
         'Generated', 'Examples', 'DownloadConformance', 'Conformance',
         'InstallWasmPack', 'Wasm', 'Publish', 'ReleaseBuild',
@@ -24,7 +24,7 @@ Set-Location -LiteralPath $root
 switch ($Task) {
     ValidateWorkflows { Invoke-CiSelfTest }
     ValidateScripts { Invoke-CiScriptLint }
-    { $_ -in @('Check', 'MsrvVersion', 'MsrvCheck', 'Test', 'Clippy', 'Format', 'Docs', 'Minimal', 'Latest', 'ReleaseVerify') } {
+    { $_ -in @('Check', 'MsrvVersion', 'MsrvCheck', 'Test', 'Clippy', 'Format', 'Docs', 'Minimal', 'H3Smoke', 'Latest', 'ReleaseVerify') } {
         Invoke-QualityTask -Task $Task
     }
     { $_ -in @('InstallChangie', 'Changelog', 'BuffaVersion', 'LinkBuffa', 'Generated', 'Examples', 'DownloadConformance', 'Conformance', 'InstallWasmPack', 'Wasm') } {

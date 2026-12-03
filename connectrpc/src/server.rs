@@ -4674,23 +4674,23 @@ mod tests {
                 tokio::spawn(async move {
                     let frame = Bytes::from(vec![0_u8; 105]);
                     while next.fetch_add(1, Ordering::Relaxed) < CALLS {
-                        let Ok(mut send_request) = send_request.clone().ready().await else {
-                            return;
-                        };
-                        let Ok((resp, mut send)) =
-                            send_request.send_request(request.clone(), false)
-                        else {
-                            return;
-                        };
+                        let mut send_request = send_request
+                            .clone()
+                            .ready()
+                            .await
+                            .expect("HTTP/2 sender closed before request");
+                        let (resp, mut send) = send_request
+                            .send_request(request.clone(), false)
+                            .expect("HTTP/2 request rejected");
                         for _ in 0..FRAMES_PER_CALL {
                             send_h2_data(&mut send, frame.clone()).await;
                             tokio::time::sleep(Duration::from_micros(100)).await;
                         }
                         let _ = send.send_data(Bytes::new(), true);
-                        let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_secs(5), resp).await
-                        else {
-                            return;
-                        };
+                        let resp = tokio::time::timeout(Duration::from_secs(5), resp)
+                            .await
+                            .expect("HTTP/2 response timed out")
+                            .expect("HTTP/2 response failed");
                         drain_h2_body(resp).await;
                         answered.fetch_add(1, Ordering::Relaxed);
                     }
