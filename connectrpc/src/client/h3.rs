@@ -82,10 +82,25 @@ impl H3Connector for MultipathNoqConnector {
         let mut events = conn.path_events();
         let mut secondaries = HashSet::new();
         for path in self.secondary_paths.iter() {
-            let opened = tokio::time::timeout(
-                self.path_timeout,
-                conn.open_path_ensure(*path, h3_noq::noq::PathStatus::Available),
-            )
+            // The handshake can complete before PATH_NEW_CONNECTION_ID arrives.
+            // noq reports this temporary lack of path credits as
+            // RemoteCidsExhausted (or MaxPathIdReached), so wait for credit
+            // without bypassing admission or retrying permanent failures.
+            let opened = tokio::time::timeout(self.path_timeout, async {
+                loop {
+                    match conn
+                        .open_path_ensure(*path, h3_noq::noq::PathStatus::Available)
+                        .await
+                    {
+                        Ok(opened) => break Ok(opened),
+                        Err(
+                            h3_noq::noq::PathError::RemoteCidsExhausted
+                            | h3_noq::noq::PathError::MaxPathIdReached,
+                        ) => tokio::time::sleep(Duration::from_millis(100)).await,
+                        Err(err) => break Err(err),
+                    }
+                }
+            })
             .await??;
             if opened.id() != h3_noq::noq::PathId::ZERO {
                 secondaries.insert(opened.id());
