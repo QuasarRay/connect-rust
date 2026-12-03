@@ -113,6 +113,32 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
         .to_bytes();
     assert!(response_bytes.is_empty(), "Empty protobuf response");
 
+    // gRPC must also preserve the five-byte message envelope and status
+    // trailers over HTTP/3; TCP/HTTP/2 is never involved.
+    let grpc_request = Request::post(format!("https://localhost:{port}/svc/Echo"))
+        .header("content-type", "application/grpc+proto")
+        .header("te", "trailers")
+        .body(full_body(Bytes::from_static(&[0, 0, 0, 0, 0])))
+        .expect("gRPC request");
+    let grpc_response = tokio::time::timeout(Duration::from_secs(15), client.send(grpc_request))
+        .await
+        .expect("gRPC HTTP/3 request timed out")
+        .expect("gRPC HTTP/3 request failed");
+    assert_eq!(grpc_response.status(), StatusCode::OK);
+    let grpc_body = grpc_response
+        .into_body()
+        .collect()
+        .await
+        .expect("gRPC HTTP/3 response body");
+    let status = grpc_body
+        .trailers()
+        .and_then(|trailers| trailers.get("grpc-status"))
+        .expect("gRPC status trailer")
+        .to_str()
+        .expect("gRPC status as text");
+    assert_eq!(status, "0");
+    assert_eq!(grpc_body.to_bytes().as_ref(), &[0, 0, 0, 0, 0]);
+
     server.abort();
     let _ = server.await;
 }

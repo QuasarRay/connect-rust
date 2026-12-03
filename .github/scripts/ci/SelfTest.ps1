@@ -21,7 +21,7 @@ function Invoke-CiSelfTest {
         }
         $runs = [regex]::Matches($text, '(?m)^[ \t]*(?:-[ \t]*)?run:[ \t]*(\S.*)$')
         foreach ($run in $runs) {
-            if ($run.Groups[1].Value -notmatch '^\./\.github/scripts/Invoke-CiTask\.ps1 -Task [A-Za-z]+$') {
+            if ($run.Groups[1].Value -notmatch '^\./\.github/scripts/Invoke-CiTask\.ps1 -Task [A-Za-z0-9]+$') {
                 throw "Non-delegating execution logic in $($file.Name): $($run.Groups[1].Value)"
             }
             $taskInvocations++
