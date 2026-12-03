@@ -97,7 +97,10 @@ async fn same_h3_client_reconnects_after_remote_connection_close() {
     let server_endpoint =
         noq::Endpoint::server(server_config, SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)))
             .expect("server QUIC endpoint");
-    let port = server_endpoint.local_addr().expect("server UDP socket").port();
+    let port = server_endpoint
+        .local_addr()
+        .expect("server UDP socket")
+        .port();
     let primary = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let secondary = SocketAddr::from((Ipv4Addr::new(127, 0, 0, 2), port));
 
@@ -178,11 +181,8 @@ async fn same_h3_client_reconnects_after_remote_connection_close() {
     // replay of an RPC whose outcome might be unknown.
     let recovered = tokio::time::timeout(Duration::from_secs(15), async {
         loop {
-            match tokio::time::timeout(
-                Duration::from_secs(3),
-                client.send(echo_request(port)),
-            )
-            .await
+            match tokio::time::timeout(Duration::from_secs(3), client.send(echo_request(port)))
+                .await
             {
                 Ok(Ok(response)) => break response,
                 Ok(Err(_)) | Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
