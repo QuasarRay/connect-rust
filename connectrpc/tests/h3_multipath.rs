@@ -131,9 +131,8 @@ async fn authenticated_multipath_http3_delivers_a_unary_rpc() {
         noq::crypto::rustls::QuicClientConfig::try_from(incompatible_tls)
             .expect("incompatible QUIC TLS config"),
     ));
-    let incompatible_endpoint =
-        noq::Endpoint::client(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)))
-            .expect("incompatible client endpoint");
+    let incompatible_endpoint = noq::Endpoint::client(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)))
+        .expect("incompatible client endpoint");
     incompatible_endpoint.set_default_client_config(incompatible_config);
     assert!(
         incompatible_endpoint

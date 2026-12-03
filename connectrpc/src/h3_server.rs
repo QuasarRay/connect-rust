@@ -51,7 +51,15 @@ impl H3Acceptor for MultipathNoqAcceptor {
 
     async fn accept(&mut self) -> Result<Option<Self::CONN>, h3_util::Error> {
         while let Some(incoming) = self.endpoint.accept().await {
-            let conn = incoming.await?;
+            let conn = match incoming.await {
+                Ok(conn) => conn,
+                Err(error) => {
+                    // A single incompatible or malicious QUIC handshake must
+                    // not take down the listener for all future clients.
+                    tracing::warn!(%error, "HTTP/3 QUIC handshake rejected");
+                    continue;
+                }
+            };
             if !conn.is_multipath_enabled() {
                 conn.close(0u32.into(), b"multipath QUIC negotiation required");
                 continue;
