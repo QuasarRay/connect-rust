@@ -28,6 +28,8 @@ function Invoke-QualityTask {
             # enabling the legacy client/server or the default features.
             Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'h3', '--test', 'h3_multipath')
             Invoke-CiCommand cargo @('test', '--locked', '-p', 'connectrpc', '--no-default-features', '--features', 'h3', '--test', 'h3_reconnect')
+            # Generated client + server round trips over native multipath H3.
+            Invoke-CiCommand cargo @('test', '--locked', '-p', 'eliza-example', '--features', 'h3', '--test', 'h3_generated')
         }
         Clippy {
             Invoke-CiCommand cargo @('clippy', '--locked', '--workspace', '--all-features', '--all-targets', '--', '-D', 'warnings')

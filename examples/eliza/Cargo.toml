@@ -55,7 +55,15 @@ rustls-pemfile = { workspace = true, optional = true }
 clap = { version = "4", features = ["derive", "env"] }
 humantime = "2"
 
+[dev-dependencies]
+h3-noq = { workspace = true }
+rcgen = { workspace = true }
+rustls = { workspace = true }
+
 [features]
+# Exercise generated Eliza RPC clients and dispatchers over native multipath H3.
+h3 = ["connectrpc/h3"]
+
 # Enable TLS for both server (Server::with_tls, optional mTLS via client-ca)
 # and client (HttpClient::with_tls, optional mTLS via client cert+key).
 # Pulls in connectrpc's tls meta-feature + webpki-roots for the default
